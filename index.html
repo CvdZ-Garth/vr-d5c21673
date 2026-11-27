@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archicad VR</title>
+<style>
+  /* CvdZ: warm paper, brown ink, copper accent; Quicksand headings, Montserrat text; pill buttons */
+  @font-face { font-family: "Montserrat"; src: url("fonts/Montserrat.ttf") format("truetype"); font-weight: 100 900; }
+  @font-face { font-family: "Quicksand"; src: url("fonts/Quicksand.ttf") format("truetype"); font-weight: 300 700; }
+  :root { --bg: #fbf7f2; --cream: #f4ebe2; --card: #ffffff; --ink: #3b2412; --brown: #633a13; --muted: #8c6b4d;
+          --line: #e7d9c9; --accent: #885225; --copper: #a56233; --night: #241912; }
+  html, body { margin: 0; height: 100%; background: var(--night); color: var(--ink); overflow: hidden;
+               font: 15px/1.5 Montserrat, system-ui, sans-serif; letter-spacing: .012em; }
+  #ui { position: absolute; left: 20px; top: 20px; width: 340px; background: var(--card); border: 1px solid var(--line);
+        border-radius: 18px; padding: 22px 22px 18px; z-index: 2; box-shadow: 0 10px 30px rgba(36, 25, 18, .35); }
+  .brand { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+  .brand img { height: 54px; }
+  .kicker { font-size: 10px; font-weight: 600; letter-spacing: .32em; text-transform: uppercase; color: var(--muted); }
+  h1 { font: 700 26px/1.1 Quicksand, Montserrat, sans-serif; color: var(--brown); margin: 4px 0 0; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  label.k { display: block; margin: 14px 0 6px; }
+  select { width: 100%; font: inherit; font-size: 14px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px;
+           background: var(--bg); color: var(--ink); }
+  .btn { display: block; width: 100%; text-align: center; padding: 12px 18px; border-radius: 999px; background: var(--accent);
+         color: #fff; font: 600 12px Montserrat, sans-serif; letter-spacing: .14em; text-transform: uppercase; border: 0;
+         cursor: pointer; margin-top: 16px; }
+  .btn:hover { background: var(--copper); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  #times, #season { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #times button, #season button { border: 1px solid var(--line); background: #fff; color: var(--accent); border-radius: 999px; padding: 8px 10px;
+                  font: 600 10.5px Montserrat, sans-serif; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+  #times button.on, #season button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #status { margin-top: 12px; color: var(--muted); font-size: 12.5px; min-height: 18px; }
+  #follow { position: absolute; right: 20px; top: 20px; z-index: 3; width: auto; background: var(--panel, #3a2a1f);
+            border: 1px solid #a56233; }
+  body.following #ui, body.following #hint { display: none; }
+  body.following #follow { opacity: .55; }
+  body.following #follow:hover { opacity: 1; }
+  #hint { position: absolute; right: 20px; bottom: 18px; z-index: 2; max-width: 520px; text-align: right; color: var(--cream);
+          font-size: 11px; letter-spacing: .06em; opacity: .8; }
+  canvas { display: block; }
+  body.client #follow, body.client #exports, body.client label[for=exports] { display: none; }
+  #hint .vr { display: block; margin-top: 4px; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js"
+} }
+</script>
+</head>
+<body>
+<div id="ui">
+  <div class="brand"><img src="logo-mark.png" alt="CvdZ">
+    <div><div class="kicker">CvdZ Architecture</div><h1>Archicad VR</h1></div></div>
+  <p class="sub">Photoreal walkthrough, baked on the Mac.</p>
+  <label class="k kicker" for="exports">Project</label>
+  <select id="exports"></select>
+  <label class="k kicker">Time of day</label>
+  <div id="times"></div>
+  <label class="k kicker">Season</label>
+  <div id="season"><button data-w="0" class="on">Summer</button><button data-w="1">Winter (snow)</button></div>
+  <button id="vr" class="btn" disabled>Enter VR</button>
+  <div id="status">Loading…</div>
+</div>
+<button id="follow" class="btn">Follow headset</button>
+<div id="hint">Drag to look · W A S D to walk (Shift: faster) · click a door, drawer or cupboard to open it
+  <span class="vr">In VR (controllers): left stick walks · right stick turns, or push it forward to aim and let go to jump ·
+  trigger: aim and let go to jump, or to open a door, drawer or cupboard · A / B: floor up / down · tray at your left hip</span></div>
+<script type="module">
+  // ?emulate: test VR on the Mac with Meta's Quest 3 emulator (IWER)
+  if (new URLSearchParams(location.search).has('emulate')) {
+    const { XRDevice, metaQuest3 } = await import('https://esm.sh/iwer@2');
+    window.xrDevice = new XRDevice(metaQuest3);
+    window.xrDevice.installRuntime({ forceInstall: true });
+  }
+  // A client website (made by tools/client_site.py): the project is encrypted; the key is in the link after '#k='.
+  // It's kept in this browser and given to the vault (sw.js), which decrypts the files for the player.
+  const client = await fetch('client.json', { cache: 'no-cache' }).then((r) => r.ok ? r.json() : null).catch(() => null);
+  if (client && client.client) {
+    document.body.classList.add('client');
+    const scope = new URL('./', location.href).pathname;
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('avr-vault', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => res(r.result); r.onerror = rej; });
+    const get = () => new Promise((res) => { const q = db.transaction('k').objectStore('k').get(scope); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); });
+    const put = (v) => new Promise((res) => { const t = db.transaction('k', 'readwrite'); t.objectStore('k').put(v, scope); t.oncomplete = res; t.onerror = res; });
+    const m = /[#&]k=([A-Za-z0-9_-]+)/.exec(location.hash);
+    const k = m ? m[1] : await get();
+    if (!k || !navigator.serviceWorker) {
+      document.getElementById('status').textContent = !k ? 'This link is missing its key: please open the full link you were sent.' : 'This browser can\'t open the project (no service workers).';
+      throw new Error('no key');
+    }
+    await put(k);
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+    navigator.serviceWorker.controller.postMessage({ key: k });
+    window.avrClient = true;
+  }
+  await import('./player.js');
+</script>
+</body>
+</html>
